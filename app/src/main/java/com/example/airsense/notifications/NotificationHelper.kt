@@ -78,7 +78,7 @@ class NotificationHelper(private val context: Context) {
         fun createNotificationTitle(alertLevel: AlertLevel): String {
             return when (alertLevel) {
                 AlertLevel.GOOD -> "Ambiente seguro y limpio"
-                AlertLevel.MODERATE -> "Aviso de Confort Ambient"
+                AlertLevel.MODERATE -> "Aviso de Confort Ambiental"
                 AlertLevel.UNHEALTHY -> "Alerta Ambiental / Laboral"
                 AlertLevel.HAZARDOUS -> "🚨 Peligro: Umbral Normativo Superado"
             }
@@ -114,7 +114,7 @@ class NotificationHelper(private val context: Context) {
                 alerts.add("CO₂ alcanza ${metrics.co2} ppm (Supera 1,000 ppm). Activar ventilación forzada.")
             }
             if (metrics.temperature > AirQualityThresholds.TEMP_TGBH_DANGER_C) {
-                alerts.add("La temperatura ha bajado (${metrics.temperature}°C) o superado el límite TGBH (${metrics.temperature}°C). Abrígate bien o ajusta la climatización.")
+                alerts.add("La temperatura ha superado el límite TGBH (${metrics.temperature}°C). Mejora la ventilación o ajusta la climatización.")
             } else if (metrics.temperature < TEMP_MIN_NORMAL) {
                 alerts.add("La temperatura ha bajado (${metrics.temperature}°C). Abrígate bien o ajusta la calefacción.")
             }

@@ -13,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -23,7 +22,6 @@ import com.example.airsense.data.UserPreferencesManager
 import com.example.airsense.data.auth.AuthRepository
 import com.example.airsense.databinding.FragmentSettingsBinding
 import com.example.airsense.notifications.NotificationHelper
-import com.example.airsense.ui.SharedAirSenseViewModel
 import com.example.airsense.utils.PermissionHelper
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
@@ -34,7 +32,6 @@ class SettingsFragment : Fragment() {
 
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
-    private val sharedViewModel: SharedAirSenseViewModel by activityViewModels()
     private val authRepository = AuthRepository()
     private lateinit var userPrefs: UserPreferencesManager
 
@@ -86,17 +83,13 @@ class SettingsFragment : Fragment() {
         setupAccountSection()
         setupTestNotificationButton()
         setupSystemPermissionsSection()
+        setupUnitToggleListener()
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     authRepository.authStateFlow.collect { user ->
                         updateAccountUi(user)
-                    }
-                }
-                launch {
-                    sharedViewModel.thresholds.collect { _ ->
-                        // Umbrales sincronizados
                     }
                 }
                 launch {
@@ -132,7 +125,6 @@ class SettingsFragment : Fragment() {
                 launch {
                     userPrefs.useFahrenheitFlow.collect { useFahrenheit ->
                         updateUnitButtonText(useFahrenheit)
-                        setupUnitToggleListener()
                     }
                 }
             }

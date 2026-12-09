@@ -86,7 +86,10 @@ class SensorMonitoringService : Service() {
                         val notifText = "Gas: ${state.metrics.co2} PPM • Status: ${state.level.label}"
                         updateForegroundNotification(notifText)
 
-                        if (state.level == AirQualityLevel.UNHEALTHY || state.level == AirQualityLevel.HAZARDOUS) {
+                        if (state.level == AirQualityLevel.UNHEALTHY_SENSITIVE ||
+                            state.level == AirQualityLevel.UNHEALTHY ||
+                            state.level == AirQualityLevel.HAZARDOUS
+                        ) {
                             val notifEnabled = userPrefs.isNotificationsEnabledFlow.first()
                             notificationHelper.sendFriendlyThresholdAlertIfNeeded(
                                 metrics = state.metrics,

@@ -130,7 +130,7 @@ class NotificationHelperTest {
     @Test
     fun createNotificationTitle_generatesCorrectTitles() {
         assertEquals("Ambiente seguro y limpio", NotificationHelper.createNotificationTitle(AlertLevel.GOOD))
-        assertEquals("Aviso de Confort Ambient", NotificationHelper.createNotificationTitle(AlertLevel.MODERATE))
+        assertEquals("Aviso de Confort Ambiental", NotificationHelper.createNotificationTitle(AlertLevel.MODERATE))
         assertEquals("Alerta Ambiental / Laboral", NotificationHelper.createNotificationTitle(AlertLevel.UNHEALTHY))
         assertEquals("🚨 Peligro: Umbral Normativo Superado", NotificationHelper.createNotificationTitle(AlertLevel.HAZARDOUS))
     }

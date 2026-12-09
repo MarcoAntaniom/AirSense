@@ -48,8 +48,6 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.biometric)
-    implementation(libs.androidx.security.crypto)
 
     implementation(libs.retrofit.core)
     implementation(libs.retrofit.converter.gson)
