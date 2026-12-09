@@ -164,7 +164,7 @@ AirSense/
 | `last_notified_timestamp` | Long | 0 | Cooldown persistente |
 | `last_notified_level` | String | GOOD | Nivel de la última alerta |
 | `threshold_warning_ppm` | Int | 800 | Umbral precaución CO₂ |
-| `threshold_danger_ppm` | Int | 1200 | Umbral peligro CO₂ |
+| `threshold_danger_ppm` | Int | 1000 | Umbral peligro CO₂ |
 | `threshold_max_temp` | Double | 35.0 | Temp. máxima |
 | `threshold_min_humidity` | Int | 30 | HR mínima |
 | `threshold_max_humidity` | Int | 70 | HR máxima |
@@ -244,7 +244,7 @@ Sanea dispositivos (lecturas `NaN`/`null` o batería fuera de 0..100 → offline
 ## 8. Notificaciones y monitoreo en segundo plano
 
 - **`NotificationHelper`**: canal `airsense_alerts_channel` (importancia por defecto), ID 1001 (alerta) y 1002 (prueba). Cooldown 15 min (`DEFAULT_COOLDOWN_MILLIS`), se ignora si el nivel empeora (`AlertLevel`: GOOD ≤50, MODERATE ≤100, UNHEALTHY ≤200, HAZARDOUS). Hay versión con estado en memoria (`sendFriendlyThresholdAlertIfNeeded`) y persistente en DataStore (`sendAlertWithPersistentCooldown`). `shouldSendAlert` dispara si CO, CH₂O, CO₂, temperatura (<18 o >24.5), humedad (<30 o >60), PM2.5, PM10, SO₂ o AQI>50 superan límites. Mensajes empáticos/normativos por métrica.
-- **`SensorMonitoringService`**: servicio en primer plano (`foregroundServiceType=connectedDevice`, `START_STICKY`), canal `airsense_monitoring_service_channel`, ID 2001. Observa `SensorRepository.observeSensorState`, actualiza la notificación persistente y envía alertas cuando el nivel es `UNHEALTHY_SENSITIVE`, `UNHEALTHY` o `HAZARDOUS`. Se inicia desde `MainActivity` si el permiso de notificaciones está concedido.
+- **`SensorMonitoringService`**: servicio en primer plano (`foregroundServiceType=connectedDevice`, `START_STICKY`), canal `airsense_monitoring_service_channel`, ID 2001. Observa `SensorRepository.observeSensorState`, actualiza la notificación persistente y envía alertas con cooldown persistente en DataStore (`sendAlertWithPersistentCooldown`) cuando el nivel es `UNHEALTHY_SENSITIVE`, `UNHEALTHY` o `HAZARDOUS`. Se inicia desde `MainActivity` si el permiso de notificaciones está concedido.
 
 ---
 

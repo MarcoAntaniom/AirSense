@@ -14,6 +14,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.airsense.R
 import com.example.airsense.data.UserPreferencesManager
 import com.example.airsense.data.models.AirQualityMetrics
+import com.example.airsense.data.models.AirQualityThresholds
 import com.example.airsense.data.models.AirSenseState
 import com.example.airsense.databinding.FragmentHomeBinding
 import com.example.airsense.ui.SharedAirSenseViewModel
@@ -164,7 +165,7 @@ class HomeFragment : Fragment() {
         binding.progressGasLevel.setProgressCompat(metrics.co2.coerceIn(0, 2000), true)
 
         when {
-            metrics.co2 <= 800 -> {
+            metrics.co2 <= AirQualityThresholds.CO2_OPTIMAL_MAX -> {
                 val colorGood = ContextCompat.getColor(context, R.color.aqi_good)
                 val bgGood = ContextCompat.getColor(context, R.color.aqi_good_bg)
                 binding.chipGasStatus.text = "Normal"
@@ -172,7 +173,7 @@ class HomeFragment : Fragment() {
                 binding.chipGasStatus.chipBackgroundColor = ColorStateList.valueOf(bgGood)
                 binding.progressGasLevel.setIndicatorColor(colorGood)
             }
-            metrics.co2 in 801..1200 -> {
+            metrics.co2 in (AirQualityThresholds.CO2_OPTIMAL_MAX + 1)..AirQualityThresholds.CO2_DANGER_PPM -> {
                 val colorMod = ContextCompat.getColor(context, R.color.aqi_moderate)
                 val bgMod = ContextCompat.getColor(context, R.color.aqi_moderate_bg)
                 binding.chipGasStatus.text = "Precaución"

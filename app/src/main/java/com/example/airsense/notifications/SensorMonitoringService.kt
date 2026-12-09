@@ -19,7 +19,6 @@ import com.example.airsense.data.repository.SensorRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class SensorMonitoringService : Service() {
@@ -90,10 +89,9 @@ class SensorMonitoringService : Service() {
                             state.level == AirQualityLevel.UNHEALTHY ||
                             state.level == AirQualityLevel.HAZARDOUS
                         ) {
-                            val notifEnabled = userPrefs.isNotificationsEnabledFlow.first()
-                            notificationHelper.sendFriendlyThresholdAlertIfNeeded(
+                            notificationHelper.sendAlertWithPersistentCooldown(
                                 metrics = state.metrics,
-                                userNotificationsEnabled = notifEnabled
+                                userPrefs = userPrefs
                             )
                         }
                     }

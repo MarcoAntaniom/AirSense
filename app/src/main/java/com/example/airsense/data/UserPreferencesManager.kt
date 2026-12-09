@@ -96,9 +96,13 @@ class UserPreferencesManager(private val context: Context) {
     }
 
     val thresholdsFlow: Flow<AirQualityThresholds> = context.dataStore.data.map { preferences ->
+        val warningPpm = preferences[KEY_WARNING_PPM] ?: AirQualityThresholds.CO2_OPTIMAL_MAX
+        val dangerPpm = preferences[KEY_DANGER_PPM] ?: AirQualityThresholds.CO2_DANGER_PPM
         AirQualityThresholds(
-            warningPpm = preferences[KEY_WARNING_PPM] ?: 800,
-            dangerPpm = preferences[KEY_DANGER_PPM] ?: 1200,
+            co2OptimalPpm = warningPpm,
+            co2DangerPpm = dangerPpm,
+            warningPpm = warningPpm,
+            dangerPpm = dangerPpm,
             maxTemperatureCelsius = preferences[KEY_MAX_TEMP] ?: 35.0,
             minHumidityPercentage = preferences[KEY_MIN_HUMIDITY] ?: 30,
             maxHumidityPercentage = preferences[KEY_MAX_HUMIDITY] ?: 70

@@ -36,8 +36,8 @@ En el contexto de cocina profesional, la interfaz prioriza la lectura operaciona
 ### 3.1. Estados del AQI y Gas (Terminología Literal Obligatoria)
 La interfaz utiliza **exclusivamente** los siguientes 4 estados literales:
 1. **`Óptimo`** (0 - 50 AQI / CO₂ ≤ 800 ppm): Operación culinaria segura. Color verde esmeralda.
-2. **`Moderado`** (51 - 100 AQI / CO₂ 801 - 1200 ppm): Flujo de aire moderado, encender extracción baja/media. Color ámbar cálido.
-3. **`Peligroso`** (> 100 AQI / CO₂ > 1200 ppm): Peligro por combustión o humo; activar campana extractora al máximo y revisar quemadores. Color rojo alerta.
+2. **`Moderado`** (51 - 100 AQI / CO₂ 801 - 1000 ppm): Flujo de aire moderado, encender extracción baja/media. Color ámbar cálido.
+3. **`Peligroso`** (> 100 AQI / CO₂ > 1000 ppm): Peligro por combustión o humo; activar campana extractora al máximo y revisar quemadores. Color rojo alerta.
 4. **`Desconectado`** (Sin telemetría confirmada): Dispositivo fuera de línea o sin señal confirmada de Firebase.
 
 ### 3.2. Regla de Integridad de Datos Offline

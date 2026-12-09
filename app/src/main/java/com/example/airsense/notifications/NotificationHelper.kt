@@ -265,7 +265,7 @@ class NotificationHelper(private val context: Context) {
         }
 
         val currentLevel = getAlertLevel(metrics.aqi)
-        val isCooldownActive = (currentTimeMillis - lastTimestamp) < cooldownIntervalMillis
+        val isCooldownActive = lastTimestamp > 0L && (currentTimeMillis - lastTimestamp) < cooldownIntervalMillis
         val isWorseLevel = currentLevel.ordinal > lastLevel.ordinal
 
         if (isCooldownActive && !isWorseLevel) {
