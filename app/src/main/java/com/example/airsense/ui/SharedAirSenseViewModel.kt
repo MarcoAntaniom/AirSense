@@ -7,6 +7,7 @@ import com.example.airsense.data.UserPreferencesManager
 import com.example.airsense.data.models.AirQualityMetrics
 import com.example.airsense.data.models.AirQualityThresholds
 import com.example.airsense.data.models.AirSenseState
+import com.example.airsense.data.models.SensorConnectionSource
 import com.example.airsense.data.models.SensorDevice
 import com.example.airsense.data.repository.SensorRepository
 import com.example.airsense.data.repository.SensorsRepository
@@ -15,19 +16,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-enum class TourStep {
-    NONE, HOME, SENSORS, SENSOR_DETAIL, RECOMMENDATIONS, SETTINGS
-}
 
 class SharedAirSenseViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
     private val userPrefs = UserPreferencesManager(application)
-    private val sensorRepository = SensorRepository()
+    private val sensorRepository = SensorRepository(application)
     private val sensorsRepository = SensorsRepository()
     private val weatherRepository = WeatherRepository()
 
@@ -37,8 +35,8 @@ class SharedAirSenseViewModel(
     private val _airQualityMetrics = MutableStateFlow<AirQualityMetrics?>(null)
     val airQualityMetrics: StateFlow<AirQualityMetrics?> = _airQualityMetrics.asStateFlow()
 
-    private val _currentTourStep = MutableStateFlow(TourStep.NONE)
-    val currentTourStep: StateFlow<TourStep> = _currentTourStep.asStateFlow()
+    val isConnected: StateFlow<Boolean> = sensorRepository.isConnected
+    val connectionSource: StateFlow<SensorConnectionSource> = sensorRepository.connectionSource
 
     val sensors: StateFlow<List<SensorDevice>> = sensorsRepository.sensors
         .stateIn(
@@ -54,6 +52,20 @@ class SharedAirSenseViewModel(
             initialValue = AirQualityThresholds()
         )
 
+    val firebaseHost: StateFlow<String> = userPrefs.firebaseHostFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = UserPreferencesManager.DEFAULT_FIREBASE_HOST
+        )
+
+    val firebaseAuth: StateFlow<String> = userPrefs.firebaseAuthFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ""
+        )
+
     val airSenseState: StateFlow<AirSenseState> = sensorRepository
         .observeSensorState(userPrefs.thresholdsFlow)
         .stateIn(
@@ -64,17 +76,30 @@ class SharedAirSenseViewModel(
 
     init {
         viewModelScope.launch {
-            airSenseState.collect { state ->
+            combine(
+                airSenseState,
+                userPrefs.useFahrenheitFlow
+            ) { state, useFahrenheit ->
+                state to useFahrenheit
+            }.collect { (state, useFahrenheit) ->
                 when (state) {
                     is AirSenseState.ActiveValid -> {
                         val sanitizedMetrics = sensorsRepository.sanitizeMetrics(state.metrics)
                         _airQualityMetrics.value = sanitizedMetrics
-                        sensorsRepository.generateSensorsFromMetrics(sanitizedMetrics, isOnline = true)
+                        sensorsRepository.generateSensorsFromMetrics(
+                            sanitizedMetrics,
+                            isOnline = true,
+                            useFahrenheit = useFahrenheit
+                        )
                     }
                     is AirSenseState.Stale -> {
                         val sanitizedMetrics = sensorsRepository.sanitizeMetrics(state.lastValidMetrics)
                         _airQualityMetrics.value = sanitizedMetrics
-                        sensorsRepository.generateSensorsFromMetrics(sanitizedMetrics, isOnline = false)
+                        sensorsRepository.generateSensorsFromMetrics(
+                            sanitizedMetrics,
+                            isOnline = false,
+                            useFahrenheit = useFahrenheit
+                        )
                     }
                     else -> {}
                 }
@@ -82,26 +107,8 @@ class SharedAirSenseViewModel(
         }
     }
 
-    fun startTour() {
-        _currentTourStep.value = TourStep.HOME
-        viewModelScope.launch {
-            userPrefs.setFirstRunCompleted(false)
-        }
-    }
-
-    fun setTourStep(step: TourStep) {
-        _currentTourStep.value = step
-    }
-
-    fun completeTour() {
-        _currentTourStep.value = TourStep.NONE
-        viewModelScope.launch {
-            userPrefs.setFirstRunCompleted(true)
-        }
-    }
-
-    fun cancelTour() {
-        _currentTourStep.value = TourStep.NONE
+    fun refreshTelemetry() {
+        sensorRepository.requestImmediateRefresh()
     }
 
     fun updateMetrics(metrics: AirQualityMetrics) {
@@ -119,6 +126,14 @@ class SharedAirSenseViewModel(
             val saved = userPrefs.saveThresholds(newThresholds)
             onResult(saved)
         }
+    }
+
+    suspend fun testFirebaseConnection(host: String? = null): Result<AirQualityMetrics> {
+        return sensorRepository.testFirebaseDirectly(host)
+    }
+
+    suspend fun fetchHistory(limit: Int = 30): Result<List<AirQualityMetrics>> {
+        return sensorRepository.fetchHistoryFromFirebase(limit)
     }
 
     fun fetchRealtimeWeather(latitude: Double = -33.45, longitude: Double = -70.66) {

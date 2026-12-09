@@ -15,6 +15,8 @@ import com.example.airsense.databinding.ActivityMainBinding
 import com.example.airsense.notifications.SensorMonitoringService
 import com.example.airsense.ui.SharedAirSenseViewModel
 import com.example.airsense.utils.PermissionHelper
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -45,6 +47,7 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        // Escuchar el Modo de Tema (Sistema, Claro, Oscuro) de forma asíncrona
         lifecycleScope.launch {
             userPrefs.themeModeFlow.collect { themeMode ->
                 val targetMode = when (themeMode) {
@@ -59,25 +62,40 @@ class MainActivity : AppCompatActivity() {
         }
 
         setSupportActionBar(binding.toolbar)
+        supportActionBar?.setDisplayShowTitleEnabled(false)
+
+        // Escuchar el estado de conexión para el pill indicador en Toolbar
+        lifecycleScope.launch {
+            sharedViewModel.isConnected.collect { connected ->
+                binding.tvToolbarLive.text = if (connected) "EN VIVO" else "OFFLINE"
+                val dotColor = androidx.core.content.ContextCompat.getColor(
+                    this@MainActivity,
+                    if (connected) R.color.aqi_good else R.color.text_secondary
+                )
+                binding.dotLive.backgroundTintList = android.content.res.ColorStateList.valueOf(dotColor)
+            }
+        }
+
+        // Solicitar permisos del sistema
         checkAndRequestPermissions()
+
+        // Configurar navegación unificada con Jetpack Navigation
         setupNavigation()
 
+        // Router Evaluation: si es la primera ejecución, navegar a Onboarding;
+        // si no es la primera ejecución y no hay sesión activa, redirigir a Login
         lifecycleScope.launch {
-            val isLoggedIn = userPrefs.isLoggedInFlow.first()
+            val isFirstRun = userPrefs.isFirstRunFlow.first()
             val navHostFragment = supportFragmentManager
                 .findFragmentById(R.id.nav_host_fragment_content_main) as NavHostFragment
             val navController = navHostFragment.navController
-
-            if (!isLoggedIn) {
-                if (navController.currentDestination?.id != R.id.loginFragment) {
-                    navController.navigate(R.id.loginFragment)
+            if (isFirstRun) {
+                if (navController.currentDestination?.id != R.id.onboardingFragment) {
+                    navController.navigate(R.id.onboardingFragment)
                 }
-            } else {
-                // Redirección simplificada: Siempre vamos a Home.
-                // La lógica del tour interactivo se maneja dentro de cada fragmento basándose en el ViewModel compartido.
-                if (navController.currentDestination?.id == R.id.loginFragment || 
-                    navController.currentDestination?.id == R.id.onboardingFragment) {
-                    navController.navigate(R.id.navigation_home)
+            } else if (runCatching { Firebase.auth.currentUser }.getOrNull() == null) {
+                if (navController.currentDestination?.id != R.id.loginFragment) {
+                    navController.navigate(R.id.action_global_to_loginFragment)
                 }
             }
         }
@@ -94,6 +112,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Configura Jetpack Navigation asociando el BottomNavigationView directamente al NavController.
+     */
     private fun setupNavigation() {
         val navHostFragment = supportFragmentManager
             .findFragmentById(R.id.nav_host_fragment_content_main) as NavHostFragment
@@ -103,9 +124,13 @@ class MainActivity : AppCompatActivity() {
 
         navController.addOnDestinationChangedListener { _, destination, _ ->
             when (destination.id) {
-                R.id.loginFragment, R.id.onboardingFragment, R.id.sensorDetailFragment -> {
+                R.id.loginFragment -> {
                     binding.bottomNavigation.visibility = View.GONE
-                    supportActionBar?.setDisplayHomeAsUpEnabled(destination.id != R.id.loginFragment)
+                    supportActionBar?.setDisplayHomeAsUpEnabled(false)
+                }
+                R.id.onboardingFragment, R.id.sensorDetailFragment -> {
+                    binding.bottomNavigation.visibility = View.GONE
+                    supportActionBar?.setDisplayHomeAsUpEnabled(true)
                 }
                 else -> {
                     binding.bottomNavigation.visibility = View.VISIBLE
@@ -116,17 +141,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Actualiza el título del Toolbar según la sección seleccionada.
+     */
     private fun updateToolbarTitle(destinationId: Int) {
-        when (destinationId) {
-            R.id.navigation_home -> supportActionBar?.setTitle(R.string.title_home)
-            R.id.navigation_sensors -> supportActionBar?.setTitle(R.string.title_sensors)
-            R.id.navigation_recommendations -> supportActionBar?.setTitle(R.string.title_recommendations)
-            R.id.navigation_settings -> supportActionBar?.setTitle(R.string.title_settings)
-            R.id.sensorDetailFragment -> supportActionBar?.title = "Detalle del Sensor"
-            R.id.onboardingFragment -> supportActionBar?.title = "Bienvenido"
-            R.id.loginFragment -> supportActionBar?.title = "Iniciar Sesión"
-            else -> supportActionBar?.setTitle(R.string.title_home)
+        val title = when (destinationId) {
+            R.id.navigation_home -> "AirSense"
+            R.id.navigation_sensors -> getString(R.string.title_sensors)
+            R.id.navigation_recommendations -> getString(R.string.title_recommendations)
+            R.id.navigation_settings -> getString(R.string.title_settings)
+            R.id.sensorDetailFragment -> "Detalle"
+            R.id.onboardingFragment -> "Bienvenido"
+            R.id.loginFragment -> "Iniciar Sesión"
+            else -> "AirSense"
         }
+        binding.toolbarTitle.text = title
+        supportActionBar?.title = ""
     }
 
     override fun onSupportNavigateUp(): Boolean {

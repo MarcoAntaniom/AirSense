@@ -12,16 +12,15 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import com.example.airsense.R
 import com.example.airsense.data.UserPreferencesManager
 import com.example.airsense.data.models.AirQualityMetrics
 import com.example.airsense.data.models.AirSenseState
 import com.example.airsense.databinding.FragmentSensorsBinding
 import com.example.airsense.ui.SharedAirSenseViewModel
-import com.example.airsense.ui.TourStep
 import kotlinx.coroutines.launch
-import uk.co.samuelwall.materialtaptargetprompt.MaterialTapTargetPrompt
+import java.util.Locale
 
 class SensorsFragment : Fragment() {
 
@@ -30,7 +29,9 @@ class SensorsFragment : Fragment() {
     private val sharedViewModel: SharedAirSenseViewModel by activityViewModels()
     private lateinit var userPrefs: UserPreferencesManager
     private lateinit var sensorsAdapter: SensorsAdapter
-    private var currentTempCelsius: Double = 22.5
+    private var currentTempCelsius: Double = 22.4
+    private var isFahrenheit: Boolean = false
+    private var isCurrentlyConnected: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -52,7 +53,7 @@ class SensorsFragment : Fragment() {
             R.color.airsense_secondary
         )
         binding.swipeRefreshLayout.setOnRefreshListener {
-            sharedViewModel.fetchRealtimeWeather()
+            sharedViewModel.refreshTelemetry()
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -71,58 +72,14 @@ class SensorsFragment : Fragment() {
                 }
                 launch {
                     userPrefs.useFahrenheitFlow.collect { useFahrenheit ->
-                        updateTemperatureDisplay(useFahrenheit)
-                    }
-                }
-                launch {
-                    sharedViewModel.currentTourStep.collect { step ->
-                        if (step == TourStep.SENSORS) {
-                            showSensorsTour()
+                        isFahrenheit = useFahrenheit
+                        if (isCurrentlyConnected) {
+                            updateTemperatureDisplay(useFahrenheit)
                         }
                     }
                 }
             }
         }
-    }
-
-    private fun showSensorsTour() {
-        MaterialTapTargetPrompt.Builder(requireActivity())
-            .setTarget(binding.progressSensorsAqi)
-            .setPrimaryText("Sensores Detallados")
-            .setSecondaryText("Aquí ves el desglose de cada sensor (AQI, CO2, Temp, Humedad) con barras de progreso para una lectura rápida.")
-            .setPromptStateChangeListener { _, state ->
-                if (state == MaterialTapTargetPrompt.STATE_DISMISSED || state == MaterialTapTargetPrompt.STATE_FINISHED) {
-                    showTourStep2()
-                }
-            }
-            .show()
-    }
-
-    private fun showTourStep2() {
-        MaterialTapTargetPrompt.Builder(requireActivity())
-            .setTarget(binding.rvSensorsList)
-            .setPrimaryText("Dispositivos IoT")
-            .setSecondaryText("Lista de sensores físicos. Pulsa en uno para ver el detalle. Durante el tour, entraremos automáticamente al primero.")
-            .setPromptStateChangeListener { _, state ->
-                if (state == MaterialTapTargetPrompt.STATE_DISMISSED || state == MaterialTapTargetPrompt.STATE_FINISHED) {
-                    val firstSensor = sharedViewModel.sensors.value.firstOrNull()
-                    if (firstSensor != null) {
-                        sharedViewModel.selectSensor(firstSensor)
-                        sharedViewModel.setTourStep(TourStep.SENSOR_DETAIL)
-                        navigateToSensorDetail(
-                            sensorId = firstSensor.id,
-                            sensorName = firstSensor.name,
-                            sensorType = firstSensor.type,
-                            batteryLevel = firstSensor.batteryLevel
-                        )
-                    } else {
-                        // Fallback if no sensors are found
-                        sharedViewModel.setTourStep(TourStep.RECOMMENDATIONS)
-                        findNavController().navigate(R.id.navigation_recommendations)
-                    }
-                }
-            }
-            .show()
     }
 
     private fun setupRecyclerView() {
@@ -136,7 +93,7 @@ class SensorsFragment : Fragment() {
             )
         }
         binding.rvSensorsList.apply {
-            layoutManager = LinearLayoutManager(requireContext())
+            layoutManager = GridLayoutManager(requireContext(), 2)
             adapter = sensorsAdapter
         }
     }
@@ -146,15 +103,31 @@ class SensorsFragment : Fragment() {
 
         when (state) {
             is AirSenseState.ActiveValid -> {
+                isCurrentlyConnected = true
                 updateSensorsUi(state.metrics)
             }
-            is AirSenseState.Stale -> {
-                updateSensorsUi(state.lastValidMetrics)
-            }
-            is AirSenseState.WarmingUp, is AirSenseState.Connecting -> {
-                // Estado de espera o carga
+            is AirSenseState.Stale, is AirSenseState.WarmingUp, is AirSenseState.Connecting -> {
+                isCurrentlyConnected = false
+                maskSensorsUi()
             }
         }
+    }
+
+    private fun maskSensorsUi() {
+        binding.tvSensorsAqiVal.text = "--"
+        binding.progressSensorsAqi.progress = 0
+
+        binding.tvSensorsCo2Val.text = "--"
+        binding.tvSensorsGasesSub.text = "Sin telemetría activa"
+        binding.progressSensorsCo2.progress = 0
+
+        binding.tvSensorsTempVal.text = "--"
+        binding.tvSensorsTempSub.text = "DHT11 · No disponible"
+        binding.progressSensorsTemp.progress = 0
+
+        binding.tvSensorsHumidityVal.text = "--"
+        binding.tvSensorsHumiditySub.text = "DHT11 · No disponible"
+        binding.progressSensorsHumidity.progress = 0
     }
 
     private fun updateSensorsUi(metrics: AirQualityMetrics) {
@@ -163,13 +136,27 @@ class SensorsFragment : Fragment() {
         binding.tvSensorsAqiVal.text = "${metrics.aqi} AQI"
         binding.progressSensorsAqi.progress = metrics.aqi.coerceIn(0, 100)
 
-        binding.tvSensorsCo2Val.text = "${metrics.co2Ppm} ppm"
-        binding.progressSensorsCo2.progress = (metrics.co2Ppm / 20).coerceIn(0, 100)
+        val coStr = String.format(Locale.US, "%.1f", metrics.co)
+        val ch2oStr = String.format(Locale.US, "%.2f", metrics.ch2o)
+        binding.tvSensorsCo2Val.text = "${metrics.co2} ppm"
+        binding.tvSensorsGasesSub.text = "CO: $coStr ppm · CH₂O: $ch2oStr ppm"
+        binding.progressSensorsCo2.progress = (metrics.co2 / 20).coerceIn(0, 100)
+
+        updateTemperatureDisplay(isFahrenheit)
+        binding.tvSensorsTempSub.text = when {
+            metrics.temperature < 18f -> "DHT11 · Frío en cocina"
+            metrics.temperature in 18f..26f -> "DHT11 · Confortable"
+            else -> "DHT11 · Calor elevado"
+        }
+        binding.progressSensorsTemp.progress = (metrics.temperatureCelsius * 2).toInt().coerceIn(0, 100)
 
         binding.tvSensorsHumidityVal.text = "${metrics.humidityPercentage} %"
+        binding.tvSensorsHumiditySub.text = when {
+            metrics.humidity < 35f -> "DHT11 · Seco"
+            metrics.humidity in 35f..65f -> "DHT11 · Humedad ideal"
+            else -> "DHT11 · Humedad alta"
+        }
         binding.progressSensorsHumidity.progress = metrics.humidityPercentage.coerceIn(0, 100)
-
-        binding.progressSensorsTemp.progress = (metrics.temperatureCelsius * 2).toInt().coerceIn(0, 100)
     }
 
     private fun updateTemperatureDisplay(useFahrenheit: Boolean) {
@@ -192,12 +179,12 @@ class SensorsFragment : Fragment() {
             "batteryLevel" to batteryLevel
         )
         try {
-            findNavController().navigate(R.id.sensorDetailFragment, args)
+            findNavController().navigate(R.id.action_global_sensorDetailFragment, args)
         } catch (_: Exception) {
             try {
                 val navHostFragment = requireActivity().supportFragmentManager
                     .findFragmentById(R.id.nav_host_fragment_content_main) as? NavHostFragment
-                navHostFragment?.navController?.navigate(R.id.sensorDetailFragment, args)
+                navHostFragment?.navController?.navigate(R.id.action_global_sensorDetailFragment, args)
             } catch (_: Exception) {
             }
         }

@@ -13,27 +13,26 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import com.example.airsense.R
 import com.example.airsense.data.UserPreferencesManager
+import com.example.airsense.data.auth.AuthRepository
 import com.example.airsense.databinding.FragmentSettingsBinding
 import com.example.airsense.notifications.NotificationHelper
-import com.example.airsense.ui.SharedAirSenseViewModel
-import com.example.airsense.ui.TourStep
 import com.example.airsense.utils.PermissionHelper
+import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import uk.co.samuelwall.materialtaptargetprompt.MaterialTapTargetPrompt
 
 class SettingsFragment : Fragment() {
 
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
-    private val sharedViewModel: SharedAirSenseViewModel by activityViewModels()
+    private val authRepository = AuthRepository()
     private lateinit var userPrefs: UserPreferencesManager
 
     private val requestNotificationPermissionLauncher = registerForActivityResult(
@@ -81,15 +80,16 @@ class SettingsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        setupAccountSection()
         setupTestNotificationButton()
         setupSystemPermissionsSection()
-        setupTourButton()
+        setupUnitToggleListener()
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    sharedViewModel.thresholds.collect { _ ->
-                        // Umbrales sincronizados
+                    authRepository.authStateFlow.collect { user ->
+                        updateAccountUi(user)
                     }
                 }
                 launch {
@@ -125,49 +125,60 @@ class SettingsFragment : Fragment() {
                 launch {
                     userPrefs.useFahrenheitFlow.collect { useFahrenheit ->
                         updateUnitButtonText(useFahrenheit)
-                        setupUnitToggleListener()
-                    }
-                }
-                launch {
-                    sharedViewModel.currentTourStep.collect { step ->
-                        if (step == TourStep.SETTINGS) {
-                            showSettingsTour()
-                        }
                     }
                 }
             }
         }
     }
 
-    private fun showSettingsTour() {
-        MaterialTapTargetPrompt.Builder(requireActivity())
-            .setTarget(binding.toggleGroupTheme)
-            .setPrimaryText("Personalización")
-            .setSecondaryText("Cambia el tema de la app (Claro, Oscuro o Sistema) y ajusta las unidades de temperatura según tu preferencia.")
-            .setPromptStateChangeListener { _, state ->
-                if (state == MaterialTapTargetPrompt.STATE_DISMISSED || state == MaterialTapTargetPrompt.STATE_FINISHED) {
-                    showTourStep2()
-                }
-            }
-            .show()
-    }
-
-    private fun showTourStep2() {
-        MaterialTapTargetPrompt.Builder(requireActivity())
-            .setTarget(binding.btnRepeatTour)
-            .setPrimaryText("Fin del Tour")
-            .setSecondaryText("¡Todo listo! Si alguna vez necesitas recordar estas funciones, puedes reiniciar el tour desde este botón.")
-            .setPromptStateChangeListener { _, state ->
-                if (state == MaterialTapTargetPrompt.STATE_DISMISSED || state == MaterialTapTargetPrompt.STATE_FINISHED) {
-                    sharedViewModel.completeTour()
-                }
-            }
-            .show()
-    }
-
     override fun onResume() {
         super.onResume()
         updatePermissionStatuses()
+    }
+
+    private fun setupAccountSection() {
+        updateAccountUi(authRepository.currentUser)
+
+        binding.btnSignOut.setOnClickListener {
+            binding.btnSignOut.isEnabled = false
+            viewLifecycleOwner.lifecycleScope.launch {
+                runCatching {
+                    authRepository.signOut(requireActivity())
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                }
+                if (isAdded) {
+                    findNavController().navigate(R.id.action_global_to_loginFragment)
+                }
+            }
+        }
+    }
+
+    private fun updateAccountUi(user: FirebaseUser?) {
+        val currentBinding = _binding ?: return
+        if (user != null) {
+            currentBinding.tvAccountName.text = user.displayName
+                ?.takeIf { it.isNotBlank() }
+                ?: "Usuario AirSense"
+            currentBinding.tvAccountEmail.text = user.email
+                ?.takeIf { it.isNotBlank() }
+                ?: "Sin cuenta vinculada"
+            currentBinding.btnSignOut.text = "Cerrar sesión"
+            context?.let { ctx ->
+                currentBinding.btnSignOut.setTextColor(
+                    ContextCompat.getColor(ctx, R.color.status_danger)
+                )
+            }
+        } else {
+            currentBinding.tvAccountName.text = "Sesión no iniciada"
+            currentBinding.tvAccountEmail.text = "Sin cuenta vinculada"
+            currentBinding.btnSignOut.text = "Iniciar sesión"
+            context?.let { ctx ->
+                currentBinding.btnSignOut.setTextColor(
+                    ContextCompat.getColor(ctx, R.color.airsense_secondary)
+                )
+            }
+        }
     }
 
     private fun setupTestNotificationButton() {
@@ -295,20 +306,6 @@ class SettingsFragment : Fragment() {
 
     private fun updateUnitButtonText(useFahrenheit: Boolean) {
         _binding?.btnUnitToggle?.text = if (useFahrenheit) "Fahrenheit (°F)" else "Celsius (°C)"
-    }
-
-    private fun setupTourButton() {
-        binding.btnRepeatTour.setOnClickListener {
-            lifecycleScope.launch {
-                // 1. Reiniciar el flag de persistencia
-                userPrefs.setFirstRunCompleted(false)
-                // 2. Establecer el paso inicial del tour en el ViewModel compartido
-                sharedViewModel.startTour()
-                // 3. Navegar al Home para iniciar el flujo
-                findNavController().navigate(R.id.navigation_home)
-                Toast.makeText(requireContext(), "Iniciando tour completo...", Toast.LENGTH_SHORT).show()
-            }
-        }
     }
 
     override fun onDestroyView() {

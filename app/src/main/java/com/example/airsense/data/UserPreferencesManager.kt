@@ -21,7 +21,6 @@ class UserPreferencesManager(private val context: Context) {
 
     companion object {
         val KEY_IS_FIRST_RUN = booleanPreferencesKey("is_first_run")
-        val KEY_IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_DARK_MODE = booleanPreferencesKey("dark_mode")
         val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
@@ -42,6 +41,12 @@ class UserPreferencesManager(private val context: Context) {
         val KEY_MIN_HUMIDITY = intPreferencesKey("threshold_min_humidity")
         val KEY_MAX_HUMIDITY = intPreferencesKey("threshold_max_humidity")
 
+        // Keys for Firebase
+        val KEY_FIREBASE_HOST = stringPreferencesKey("firebase_host")
+        val KEY_FIREBASE_AUTH = stringPreferencesKey("firebase_auth")
+
+        const val DEFAULT_FIREBASE_HOST = "https://airsense-c02fa-default-rtdb.firebaseio.com"
+
         fun formatTemperature(celsius: Double, useFahrenheit: Boolean): String {
             return if (useFahrenheit) {
                 val fahrenheit = (celsius * 1.8) + 32
@@ -54,10 +59,6 @@ class UserPreferencesManager(private val context: Context) {
 
     val isFirstRunFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[KEY_IS_FIRST_RUN] ?: true
-    }
-
-    val isLoggedInFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[KEY_IS_LOGGED_IN] ?: false
     }
 
     val themeModeFlow: Flow<String> = context.dataStore.data.map { preferences ->
@@ -95,24 +96,30 @@ class UserPreferencesManager(private val context: Context) {
     }
 
     val thresholdsFlow: Flow<AirQualityThresholds> = context.dataStore.data.map { preferences ->
+        val warningPpm = preferences[KEY_WARNING_PPM] ?: AirQualityThresholds.CO2_OPTIMAL_MAX
+        val dangerPpm = preferences[KEY_DANGER_PPM] ?: AirQualityThresholds.CO2_DANGER_PPM
         AirQualityThresholds(
-            warningPpm = preferences[KEY_WARNING_PPM] ?: 800,
-            dangerPpm = preferences[KEY_DANGER_PPM] ?: 1200,
+            co2OptimalPpm = warningPpm,
+            co2DangerPpm = dangerPpm,
+            warningPpm = warningPpm,
+            dangerPpm = dangerPpm,
             maxTemperatureCelsius = preferences[KEY_MAX_TEMP] ?: 35.0,
             minHumidityPercentage = preferences[KEY_MIN_HUMIDITY] ?: 30,
             maxHumidityPercentage = preferences[KEY_MAX_HUMIDITY] ?: 70
         )
     }
 
-    suspend fun setFirstRunCompleted(completed: Boolean = true) {
-        context.dataStore.edit { preferences ->
-            preferences[KEY_IS_FIRST_RUN] = !completed
-        }
+    val firebaseHostFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[KEY_FIREBASE_HOST] ?: DEFAULT_FIREBASE_HOST
     }
 
-    suspend fun setLoggedIn(loggedIn: Boolean) {
+    val firebaseAuthFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[KEY_FIREBASE_AUTH] ?: ""
+    }
+
+    suspend fun setFirstRunCompleted() {
         context.dataStore.edit { preferences ->
-            preferences[KEY_IS_LOGGED_IN] = loggedIn
+            preferences[KEY_IS_FIRST_RUN] = false
         }
     }
 
@@ -162,5 +169,12 @@ class UserPreferencesManager(private val context: Context) {
             preferences[KEY_MAX_HUMIDITY] = thresholds.maxHumidityPercentage
         }
         return true
+    }
+
+    suspend fun saveFirebaseConfig(host: String, auth: String) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_FIREBASE_HOST] = host.trim()
+            preferences[KEY_FIREBASE_AUTH] = auth.trim()
+        }
     }
 }

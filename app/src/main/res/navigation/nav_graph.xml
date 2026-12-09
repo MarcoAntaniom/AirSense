@@ -3,22 +3,23 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/nav_graph"
-    app:startDestination="@id/loginFragment">
+    app:startDestination="@id/navigation_home">
 
     <action
         android:id="@+id/action_global_sensorDetailFragment"
         app:destination="@id/sensorDetailFragment" />
 
+    <action
+        android:id="@+id/action_global_to_loginFragment"
+        app:destination="@id/loginFragment"
+        app:popUpTo="@id/nav_graph"
+        app:popUpToInclusive="true" />
+
     <fragment
         android:id="@+id/loginFragment"
-        android:name="com.example.airsense.ui.login.LoginFragment"
-        android:label="Login"
+        android:name="com.example.airsense.ui.auth.LoginFragment"
+        android:label="Iniciar Sesión"
         tools:layout="@layout/fragment_login">
-        <action
-            android:id="@+id/action_loginFragment_to_onboardingFragment"
-            app:destination="@id/onboardingFragment"
-            app:popUpTo="@id/loginFragment"
-            app:popUpToInclusive="true" />
         <action
             android:id="@+id/action_loginFragment_to_navigation_home"
             app:destination="@id/navigation_home"
@@ -54,7 +55,7 @@
             app:destination="@id/sensorDetailFragment" />
     </fragment>
 
-    <fragment
+    <dialog
         android:id="@+id/sensorDetailFragment"
         android:name="com.example.airsense.ui.sensors.SensorDetailFragment"
         android:label="Detalle del Sensor"
@@ -75,7 +76,7 @@
             android:name="batteryLevel"
             android:defaultValue="100"
             app:argType="integer" />
-    </fragment>
+    </dialog>
 
     <fragment
         android:id="@+id/navigation_recommendations"
